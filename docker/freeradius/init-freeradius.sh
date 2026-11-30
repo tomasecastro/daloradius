@@ -107,6 +107,24 @@ function sql_config_set {
 	sed -i "s|^#\s*$key = .*|$key = \"$value\"|" "$RADIUS_PATH/mods-available/sql"
 }
 
+function configure_sql_pool {
+	# FreeRADIUS 3.2 pools SQL connections through a "pool { ... }" block
+	# whose defaults are taken from thread[pool]. If left unbounded, the
+	# SQL module instances (sql, sqlcounter, sqlippool) can exhaust
+	# MariaDB max_connections under authentication bursts. Cap it
+	# explicitly and give connections a finite lifetime.
+	local conf="$RADIUS_PATH/mods-available/sql"
+	[ -f "$conf" ] || return 0
+	sed -i '/^[[:space:]]*pool[[:space:]]*{/,/^[[:space:]]*}/{
+		s|^\([[:space:]]*\)start[[:space:]]*=.*|\1start = 2|
+		s|^\([[:space:]]*\)min[[:space:]]*=.*|\1min = 2|
+		s|^\([[:space:]]*\)max[[:space:]]*=.*|\1max = 20|
+		s|^\([[:space:]]*\)spare[[:space:]]*=.*|\1spare = 5|
+		s|^\([[:space:]]*\)lifetime[[:space:]]*=.*|\1lifetime = 3600|
+		s|^\([[:space:]]*\)idle_timeout[[:space:]]*=.*|\1idle_timeout = 60|
+	}' "$conf"
+}
+
 function configure_sql_tls {
 	case "$FREERADIUS_SQL_TLS" in
 		disabled)
@@ -295,13 +313,8 @@ function init_freeradius {
 	sql_config_set "password" "$MYSQL_PASSWORD"
 	sql_config_set "login" "$MYSQL_USER"
 
-	# Connection pool settings (prevent connection saturation)
-	sql_config_set "max_connections" "20"
-	sql_config_set "min_connections" "2"
-	sql_config_set "idle_timeout" "60"
-	sql_config_set "lifetime" "3600"
-	sql_config_set "connect_timeout" "5"
-	sql_config_set "read_timeout" "30"
+	# Cap the SQL connection pool (prevent exhausting MariaDB max_connections)
+	configure_sql_pool
 
 	if [ -n "$DEFAULT_CLIENT_SECRET" ]; then
 		sed -i "s|testing123|$(escape_sed_replacement "$DEFAULT_CLIENT_SECRET")|" "$RADIUS_PATH/mods-available/sql"
