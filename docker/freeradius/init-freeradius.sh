@@ -450,10 +450,11 @@ function enable_group_nas_restrictions {
 # Uses sed to add VLAN block inside post-auth section.
 # ---------------------------------------------------------------------------
 function enable_vlan_post_auth {
-	if grep -q "VLAN CONFIG" "$RADIUS_PATH/sites-available/default" 2>/dev/null; then
-		echo "VLAN post-auth already applied, skipping."
-		return
-	fi
+	# Remove any previously inserted block first, so re-running is idempotent
+	# and picks up attributes added to the block over time.
+	sed -i '/^[[:space:]]*# VLAN CONFIG/,/^[[:space:]]*Post-Auth-Type REJECT/{
+		/^[[:space:]]*Post-Auth-Type REJECT/!d
+	}' "$RADIUS_PATH/sites-available/default"
 
 	# Insert VLAN block before the first Post-Auth-Type section inside post-auth
 	sed -i '/^[[:space:]]*Post-Auth-Type REJECT/{
@@ -464,6 +465,16 @@ function enable_vlan_post_auth {
 	} else {\n\
 		update reply {\n\
 			Tunnel-Private-Group-Id := "%{sql:SELECT value FROM radgroupreply WHERE attribute='\''Tunnel-Private-Group-Id'\'' AND groupname = (SELECT groupname FROM radusergroup WHERE username = '\''%{User-Name}'\'' LIMIT 1)}"\n\
+		}\n\
+	}\n\
+	if ("%{sql:SELECT value FROM radgroupreply WHERE attribute='\''Session-Timeout'\'' AND groupname = (SELECT groupname FROM radusergroup WHERE username = '\''%{User-Name}'\'' LIMIT 1)}" != "") {\n\
+		update reply {\n\
+			Session-Timeout := "%{sql:SELECT value FROM radgroupreply WHERE attribute='\''Session-Timeout'\'' AND groupname = (SELECT groupname FROM radusergroup WHERE username = '\''%{User-Name}'\'' LIMIT 1)}"\n\
+		}\n\
+	}\n\
+	if ("%{sql:SELECT value FROM radgroupreply WHERE attribute='\''Acct-Interim-Interval'\'' AND groupname = (SELECT groupname FROM radusergroup WHERE username = '\''%{User-Name}'\'' LIMIT 1)}" != "") {\n\
+		update reply {\n\
+			Acct-Interim-Interval := "%{sql:SELECT value FROM radgroupreply WHERE attribute='\''Acct-Interim-Interval'\'' AND groupname = (SELECT groupname FROM radusergroup WHERE username = '\''%{User-Name}'\'' LIMIT 1)}"\n\
 		}\n\
 	}\n\
 \n\
@@ -552,6 +563,11 @@ fi
 # /data and carried over from old deployments) makes the block above skip
 # init_freeradius, so this must run unconditionally to survive rebuilds.
 configure_sql_pool
+
+# Re-apply the VLAN post-auth block on every start for the same reason: it
+# carries Tunnel-* plus Session-Timeout and Acct-Interim-Interval read from
+# radgroupreply.
+enable_vlan_post_auth
 
 # Ensure Max-All-Session is enforced before FreeRADIUS starts, including after
 # lock-file and reinitialization paths.
