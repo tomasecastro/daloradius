@@ -548,6 +548,11 @@ else
 	date > "$INIT_LOCK"
 fi
 
+# Apply SQL pool limits on every start. The init lock file (persisted in
+# /data and carried over from old deployments) makes the block above skip
+# init_freeradius, so this must run unconditionally to survive rebuilds.
+configure_sql_pool
+
 # Ensure Max-All-Session is enforced before FreeRADIUS starts, including after
 # lock-file and reinitialization paths.
 if test -L "$RADIUS_PATH/mods-enabled/sqlcounter"; then
