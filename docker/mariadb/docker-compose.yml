@@ -40,6 +40,8 @@ services:
       # Restore: SQL dumps in ./var/backup are executed on first boot (initdb)
       # (created by docker/daloradius/backup-db.sh)
       - "../../var/backup:/docker-entrypoint-initdb.d:ro"
+      # Connection pool tuning - reduces idle connection lifetime
+      - "../../docker/mariadb/my.cnf:/etc/mysql/conf.d/daloradius.cnf:ro"
       # TLS: mount tls.cnf and certs (uncomment to enable):
       # - "../../docker/mariadb/tls.cnf:/etc/mysql/conf.d/tls.cnf:ro"
       # - "mariadb_certs:/etc/mysql/certs:ro"

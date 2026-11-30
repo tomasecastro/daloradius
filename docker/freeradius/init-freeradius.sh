@@ -295,6 +295,14 @@ function init_freeradius {
 	sql_config_set "password" "$MYSQL_PASSWORD"
 	sql_config_set "login" "$MYSQL_USER"
 
+	# Connection pool settings (prevent connection saturation)
+	sql_config_set "max_connections" "20"
+	sql_config_set "min_connections" "2"
+	sql_config_set "idle_timeout" "60"
+	sql_config_set "lifetime" "3600"
+	sql_config_set "connect_timeout" "5"
+	sql_config_set "read_timeout" "30"
+
 	if [ -n "$DEFAULT_CLIENT_SECRET" ]; then
 		sed -i "s|testing123|$(escape_sed_replacement "$DEFAULT_CLIENT_SECRET")|" "$RADIUS_PATH/mods-available/sql"
 	fi
